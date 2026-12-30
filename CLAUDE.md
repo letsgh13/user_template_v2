@@ -58,6 +58,7 @@ pytest test/test_plan_check.py               # jeden plik
 pytest test/test_plan_check.py -k <nazwa>    # pojedynczy test
 ruff check scripts test && ruff format --check scripts test        # jak w CI
 terraform plan -out=tfplan && terraform show -json tfplan | python3 scripts/plan_check.py -   # plan vs zasady demo
+pytest test/test_plan_check.py::test_second_vm_is_rejected_even_if_first_already_exists   # jeden test
 ```
 
 `check.py` sprawdza ruffem tylko `scripts/` (CI także `test/`) i pomija narzędzia, których nie ma w PATH,
@@ -65,13 +66,16 @@ więc jego „OK” nie gwarantuje zielonego CI.
 
 Testy Pythona (`pytest`, katalog `test/`) dotyczą tylko skryptów `scripts/check.py` i `scripts/plan_check.py`,
 a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate` + `plan`.
+Wersje ruff i pytest nie są przypięte (brak `requirements`). Devcontainer instaluje tylko ruff, więc `pytest` trzeba doinstalować (`pip install pytest`).
 
 ## Architektura
 
-- Płaski root module, bez podmodułów i bez zdalnego backendu. Zasoby są podzielone na pliki
+- Płaski root module, bez podmodułów i bez zdalnego backendu. `terraform.tfstate` jest **śledzony w gicie**,
+  więc lokalny `apply` zostawia zmodyfikowany plik w `git status`. Nie commituj go razem ze zmianami kodu.
+  `*.tfstate.backup` jest ignorowany. Zasoby są podzielone na pliki
   tematyczne: `network.tf`, `security.tf` (`random_string.suffix`), `monitoring.tf` (action group; alert
   na usunięcie RG to zadanie dla kursantów), `main.tf` (`data` RG + output). Zmienne są w `variables.tf`, a `alert_email` w `monitoring.tf`.
-- `terraform.tfstate` jest commitowany do repo (robi to job `apply` w `cd.yaml`). Stan może pochodzić od innego
+- Job `apply` w `cd.yaml` commituje stan na osobną gałąź. Stan w repo może pochodzić od innego
   kursanta, więc przed `apply` sprawdź w planie nazwę RG. Stan może zawierać sekrety (np. klucze storage account),
   więc przejrzyj jego diff przed commitem.
 - Pliki `*.disabled` (`vm.tf.disabled`, `storage.tf.disabled`) to gotowe, wyłączone przykłady ćwiczeń
@@ -89,8 +93,13 @@ a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate`
   np. `terraform -chdir=. apply`, więc nie jest pełnym zabezpieczeniem. `tf-check.sh` (PostToolUse)
   robi `fmt` + `validate` po edycji `.tf` (wymaga `jq` i wcześniejszego `terraform init`).
 - `/plan-review` uruchamia `terraform plan` i przekazuje wynik subagentowi `tf-reviewer` (tylko odczyt).
-- CI: `.github/workflows/ci.yaml` (joby: fmt + validate, ruff, pytest oraz `trivy config` dla HIGH/CRITICAL,
-  na razie tylko raportujący; na PR/push do `main`). `cd.yaml` uruchamiany ręcznie (plan, potem apply za zatwierdzeniem w środowisku `production`).
+- `scripts/plan_check.py` ma na sztywno listę zakazanych typów zasobów, dozwolone regiony (`westeurope`, `global`),
+  rozmiar `Standard_B1s` i limit 1 VM. Przy zmianie zasad demo zaktualizuj też ten skrypt i jego testy.
+- `.devcontainer/` (Codespaces): Terraform, `az`, Python 3.11 i Claude Code. Poświadczenia `ARM_*` i `TF_VAR_*` pochodzą
+  z Codespaces secrets, a nie z pliku `.env`. `.github/rulesets/protect-main.json` wymaga PR i 1 aprobaty do `main`.
+- CI: `.github/workflows/ci.yaml` (joby: `check` = fmt + validate, `ruff`, `pytest` oraz `trivy config` dla HIGH/CRITICAL,
+  na razie tylko raportujący, na PR/push do `main`). `cd.yaml` uruchamiany ręcznie (plan, potem apply za zatwierdzeniem w środowisku `production`;
+  stan po `apply` wypycha na gałąź `chore/tfstate-<run_id>`, a PR otwiera człowiek).
   `codex-review.yaml` robi code review PR-a i bierze zasady z tego pliku.
 - `INSTRUKCJE.md` to instrukcja dla kursanta (setup, zasady, typowe błędy). Przy zmianie zasad demo aktualizuj
   ją razem z tym plikiem, z `.claude/agents/tf-reviewer.md` i ze `scripts/plan_check.py` (ma na sztywno region
