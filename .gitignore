@@ -28,6 +28,10 @@ credentials/
 # Python
 __pycache__/
 *.pyc
+.coverage
+coverage.xml
+mutants/
+mutation-report.md
 
 # System / edytory
 .DS_Store

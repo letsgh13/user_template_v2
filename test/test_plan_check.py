@@ -1,6 +1,7 @@
 """Testy dla scripts/plan_check.py."""
 
 import importlib.util
+import io
 import json
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "plan_check.py"
 
-spec = importlib.util.spec_from_file_location("plan_check", SCRIPT)
+spec = importlib.util.spec_from_file_location("scripts.plan_check", SCRIPT)
 plan_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(plan_check)
 
@@ -89,3 +90,35 @@ def test_main_exit_codes(tmp_path, content, code):
     path = tmp_path / "plan.json"
     path.write_text(content, "utf-8")
     assert plan_check.main([str(path)]) == code
+
+
+def test_main_output_for_clean_plan(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(plan())))
+    assert plan_check.main(["-"]) == 0
+    assert capsys.readouterr().out == (
+        "create: 0, update: 0, replace: 0, delete: 0\nOK    plan zgodny z zasadami piaskownicy\n"
+    )
+
+
+def test_main_output_for_violation(monkeypatch, capsys):
+    bad = plan(change("azurerm_bastion_host", {}))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(bad)))
+    assert plan_check.main(["-"]) == 1
+    summary, violation = capsys.readouterr().out.splitlines()
+    assert summary == "create: 1, update: 0, replace: 0, delete: 0"
+    assert violation.startswith("FAIL  azurerm_bastion_host.x: ")
+    assert "Bastion" in violation
+
+
+def test_main_reports_unreadable_plan_on_stderr(tmp_path, capsys):
+    assert plan_check.main([str(tmp_path / "brak.json")]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("Nie mogę odczytać planu: ")
+
+
+def test_summarize_counts_update_and_delete():
+    counts = plan_check.summarize(
+        plan(change(VM, {}, ("update",)), change(VM, None, ("delete",)), change(VM, {}, ("read",)))
+    )
+    assert counts == {"update": 1, "delete": 1}
