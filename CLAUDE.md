@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Ten plik opisuje repozytorium dla Claude Code.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 # Demo Terraform na Azure (szkolenie)
 
@@ -52,16 +52,28 @@ terraform fmt -check -recursive -diff && terraform validate   # to samo robi CI 
 terraform plan
 ./scripts/login.sh                    # opcjonalnie: az login jako service principal (do `az resource list`)
 python3 scripts/check.py              # ruff + terraform fmt/validate (--fix naprawia formatowanie)
+
+pytest                                       # wszystkie testy
+pytest test/test_plan_check.py               # jeden plik
+pytest test/test_plan_check.py -k <nazwa>    # pojedynczy test
+ruff check scripts test && ruff format --check scripts test        # jak w CI
+terraform plan -out=tfplan && terraform show -json tfplan | python3 scripts/plan_check.py -   # plan vs zasady demo
 ```
+
+`check.py` sprawdza ruffem tylko `scripts/` (CI także `test/`) i pomija narzędzia, których nie ma w PATH,
+więc jego „OK” nie gwarantuje zielonego CI.
 
 Testy Pythona (`pytest`, katalog `test/`) dotyczą tylko skryptów `scripts/check.py` i `scripts/plan_check.py`,
 a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate` + `plan`.
 
 ## Architektura
 
-- Płaski root module, bez podmodułów i bez zdalnego backendu (stan lokalny). Zasoby są podzielone na pliki
+- Płaski root module, bez podmodułów i bez zdalnego backendu. Zasoby są podzielone na pliki
   tematyczne: `network.tf`, `security.tf` (`random_string.suffix`), `monitoring.tf` (action group; alert
   na usunięcie RG to zadanie dla kursantów), `main.tf` (`data` RG + output). Zmienne są w `variables.tf`, a `alert_email` w `monitoring.tf`.
+- `terraform.tfstate` jest commitowany do repo (robi to job `apply` w `cd.yaml`). Stan może pochodzić od innego
+  kursanta, więc przed `apply` sprawdź w planie nazwę RG. Stan może zawierać sekrety (np. klucze storage account),
+  więc przejrzyj jego diff przed commitem.
 - Pliki `*.disabled` (`vm.tf.disabled`, `storage.tf.disabled`) to gotowe, wyłączone przykłady ćwiczeń
   (VM nginx `Standard_B1s`, storage account). Terraform je ignoruje. Włączasz je przez usunięcie
   rozszerzenia `.disabled`. Pamiętaj o limicie 1 VM. `vm.tf` czyta klucz `~/.ssh/id_ed25519.pub` (musi istnieć)
@@ -73,12 +85,13 @@ a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate`
 - `settings.json`: allowlista read-only komend `terraform`/`az`. `apply`/`destroy` wymagają zgody (`ask`).
   Zablokowane są `az login/role/policy/provider`, `printenv`/`env` i odczyt `~/.tf-training/`.
 - Hooki: `guard-terraform.sh` (PreToolUse) blokuje `apply`/`destroy` z flagą auto-approve. Dopasowuje tekst
-  całego polecenia, więc daje fałszywe alarmy, gdy takie słowa są w treści heredoca. `tf-check.sh` (PostToolUse)
+  całego polecenia, więc daje fałszywe alarmy, gdy takie słowa są w treści heredoca. Nie wyłapuje też
+  np. `terraform -chdir=. apply`, więc nie jest pełnym zabezpieczeniem. `tf-check.sh` (PostToolUse)
   robi `fmt` + `validate` po edycji `.tf` (wymaga `jq` i wcześniejszego `terraform init`).
 - `/plan-review` uruchamia `terraform plan` i przekazuje wynik subagentowi `tf-reviewer` (tylko odczyt).
-- CI: `.github/workflows/ci.yaml` (fmt + validate oraz job `trivy config` dla HIGH/CRITICAL, na razie tylko raportujący,
-  na PR/push do `main`). `cd.yaml` uruchamiany ręcznie (plan, potem apply za zatwierdzeniem w środowisku `production`).
+- CI: `.github/workflows/ci.yaml` (joby: fmt + validate, ruff, pytest oraz `trivy config` dla HIGH/CRITICAL,
+  na razie tylko raportujący; na PR/push do `main`). `cd.yaml` uruchamiany ręcznie (plan, potem apply za zatwierdzeniem w środowisku `production`).
   `codex-review.yaml` robi code review PR-a i bierze zasady z tego pliku.
 - `INSTRUKCJE.md` to instrukcja dla kursanta (setup, zasady, typowe błędy). Przy zmianie zasad demo aktualizuj
-  ją razem z tym plikiem i z `.claude/agents/tf-reviewer.md` (ten dopuszcza więcej rozmiarów VM niż `Standard_B1s`
-  i nie wymienia Front Door/CDN).
+  ją razem z tym plikiem, z `.claude/agents/tf-reviewer.md` i ze `scripts/plan_check.py` (ma na sztywno region
+  `westeurope`, rozmiar VM, limit VM i zakazane typy).
