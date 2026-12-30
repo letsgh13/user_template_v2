@@ -53,7 +53,9 @@ terraform plan
 ./scripts/login.sh                    # opcjonalnie: az login jako service principal (do `az resource list`)
 python3 scripts/check.py              # ruff + terraform fmt/validate (--fix naprawia formatowanie)
 
+pip install -r requirements-dev.txt          # pytest + pytest-cov
 pytest                                       # wszystkie testy
+pytest --cov=scripts --cov-branch --cov-fail-under=80   # pokrycie jak w CI
 pytest test/test_plan_check.py               # jeden plik
 pytest test/test_plan_check.py -k <nazwa>    # pojedynczy test
 ruff check scripts test && ruff format --check scripts test        # jak w CI
@@ -66,7 +68,7 @@ więc jego „OK” nie gwarantuje zielonego CI.
 
 Testy Pythona (`pytest`, katalog `test/`) dotyczą tylko skryptów `scripts/check.py` i `scripts/plan_check.py`,
 a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate` + `plan`.
-Wersje ruff i pytest nie są przypięte (brak `requirements`). Devcontainer instaluje tylko ruff, więc `pytest` trzeba doinstalować (`pip install pytest`).
+Wersja ruff nie jest przypięta. Job `pytest` w CI wymaga pokrycia co najmniej 80% i publikuje `coverage.xml` jako artefakt `coverage-report`.
 
 ## Architektura
 
