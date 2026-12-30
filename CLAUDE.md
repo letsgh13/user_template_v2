@@ -53,9 +53,10 @@ terraform plan
 ./scripts/login.sh                    # opcjonalnie: az login jako service principal (do `az resource list`)
 python3 scripts/check.py              # ruff + terraform fmt/validate (--fix naprawia formatowanie)
 
-pip install -r requirements-dev.txt          # pytest + pytest-cov
+pip install -r requirements-dev.txt          # pytest, pytest-cov, mutmut
 pytest                                       # wszystkie testy
 pytest --cov=scripts --cov-branch --cov-fail-under=80   # pokrycie jak w CI
+mutmut run && python3 .github/scripts/mutation_score.py --min 60   # testy mutacyjne (Linux/macOS)
 pytest test/test_plan_check.py               # jeden plik
 pytest test/test_plan_check.py -k <nazwa>    # pojedynczy test
 ruff check scripts test && ruff format --check scripts test        # jak w CI
@@ -69,6 +70,8 @@ więc jego „OK” nie gwarantuje zielonego CI.
 Testy Pythona (`pytest`, katalog `test/`) dotyczą tylko skryptów `scripts/check.py` i `scripts/plan_check.py`,
 a CI uruchamia je w jobie `pytest`. Kod Terraform weryfikują `fmt` + `validate` + `plan`.
 Wersja ruff nie jest przypięta. Job `pytest` w CI wymaga pokrycia co najmniej 80% i publikuje `coverage.xml` jako artefakt `coverage-report`.
+Job `mutation` (po `pytest`) wymaga mutation score co najmniej 60%. Testy muszą ładować skrypty pod nazwą
+`scripts.<nazwa>`, inaczej mutmut nie przypisze ich do mutantów.
 
 ## Architektura
 

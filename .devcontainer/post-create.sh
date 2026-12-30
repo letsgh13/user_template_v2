@@ -11,7 +11,7 @@ if ! command -v jq >/dev/null 2>&1; then
   sudo apt-get install -y -qq jq
 fi
 
-# ruff do scripts/check.py, pytest i pytest-cov do testów
+# ruff do scripts/check.py, pytest, pytest-cov i mutmut do testów
 python3 -m pip install --quiet --user ruff -r requirements-dev.txt
 
 # vm.tf.disabled czyta ~/.ssh/id_ed25519.pub, więc klucz musi istnieć

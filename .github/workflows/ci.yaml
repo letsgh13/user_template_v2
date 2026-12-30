@@ -77,6 +77,37 @@ jobs:
           path: coverage.xml
           if-no-files-found: error
 
+  mutation:
+    name: mutation testing
+    needs: pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: python -m pip install --quiet -r requirements-dev.txt
+
+      - name: Run mutmut
+        run: mutmut run
+
+      # Poniżej 60% job kończy się błędem.
+      - name: Check mutation score
+        run: python .github/scripts/mutation_score.py --min 60
+
+      - name: Upload mutation report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: |
+            mutation-report.md
+            mutants/mutmut-cicd-stats.json
+          if-no-files-found: error
+
   trivy:
     name: trivy config
     runs-on: ubuntu-latest
