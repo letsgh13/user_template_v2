@@ -105,7 +105,8 @@ Job `mutation` (po `pytest`) wymaga mutation score co najmniej 60%. Testy muszą
 - CI: `.github/workflows/ci.yaml` (joby: `check` = fmt + validate, `ruff`, `pytest` oraz `trivy config` dla HIGH/CRITICAL,
   na razie tylko raportujący, na PR/push do `main`). `cd.yaml` uruchamiany ręcznie (plan, potem apply za zatwierdzeniem w środowisku `production`;
   stan po `apply` wypycha na gałąź `chore/tfstate-<run_id>`, a PR otwiera człowiek).
-  `codex-review.yaml` robi code review PR-a i bierze zasady z tego pliku.
+  `codex-review.yaml` robi code review PR-a i bierze zasady z tego pliku. Wymaga sekretu `OPENAI_API_KEY`
+  w repozytorium i pomija PR-y z forków.
 - `INSTRUKCJE.md` to instrukcja dla kursanta (setup, zasady, typowe błędy). Przy zmianie zasad demo aktualizuj
   ją razem z tym plikiem, z `.claude/agents/tf-reviewer.md` i ze `scripts/plan_check.py` (ma na sztywno region
   `westeurope`, rozmiar VM, limit VM i zakazane typy).
